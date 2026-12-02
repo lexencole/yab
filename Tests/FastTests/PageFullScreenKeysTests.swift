@@ -33,6 +33,27 @@ struct PageFullScreenKeysTests {
         #expect(!ContentView.leavesFullScreenFirst(.nextTab, from: nil, page: nil, immersed: true))
     }
 
+    /// Two browser windows: the key pressed again in one, seen first by the
+    /// other's monitor, is still let by in its own once, and only once, so
+    /// a page that kept the screen past the wait is not asked again.
+    @Test func theKeyPressedAgainIsLetByInItsOwnWindowWhicheverMonitorSeesItFirst() {
+        let pressed = window(), other = window()
+        ContentView.replayed = ContentView.Replay(code: 30, time: 12.5, window: pressed)
+        defer { ContentView.replayed = nil }
+        #expect(ContentView.letsReplayBy(30, at: 12.5, in: other))
+        #expect(ContentView.letsReplayBy(30, at: 12.5, in: pressed))
+        #expect(!ContentView.letsReplayBy(30, at: 12.5, in: pressed))
+        #expect(!ContentView.letsReplayBy(30, at: 12.5, in: other))
+    }
+
+    @Test func aNewPressOfTheSameKeyIsNotTakenForTheOneMadeAgain() {
+        let pressed = window()
+        ContentView.replayed = ContentView.Replay(code: 30, time: 12.5, window: pressed)
+        defer { ContentView.replayed = nil }
+        #expect(!ContentView.letsReplayBy(30, at: 13.1, in: pressed))
+        #expect(!ContentView.letsReplayBy(33, at: 12.5, in: pressed))
+    }
+
     @Test func otherKeysStayWithThePage() {
         let browser = window()
         #expect(!ContentView.leavesFullScreenFirst(.closeTab, from: browser, page: browser, immersed: true))

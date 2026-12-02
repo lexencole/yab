@@ -2216,16 +2216,29 @@ struct ContentView: View {
         return leavesPageFullScreen.contains(action)
     }
 
-    /// The key pressed again once the page gave the screen back. A page
-    /// that still has it is not asked again for it, every 3 s, for ever.
-    private static var replayed: (code: UInt16, time: TimeInterval)?
+    /// The key pressed again once the page gave the screen back, and the
+    /// window it was pressed in. A page that still has the screen is not
+    /// asked again for it, every 3 s, for ever.
+    struct Replay {
+        let code: UInt16
+        let time: TimeInterval
+        weak var window: NSWindow?
+    }
+    static var replayed: Replay?
+
+    /// Whether a window's key monitor lets a key by as the one pressed
+    /// again. Every window's monitor sees it; only the window it was
+    /// pressed in forgets it, so another window's monitor, seeing it first,
+    /// cannot leave that one to take it for a new press.
+    static func letsReplayBy(_ code: UInt16, at time: TimeInterval, in window: NSWindow) -> Bool {
+        guard let replayed, replayed.code == code, replayed.time == time else { return false }
+        if replayed.window === window { Self.replayed = nil }
+        return true
+    }
 
     private static func fromPageFullScreen(_ event: NSEvent, browser: Browser, window: NSWindow) -> Bool {
         guard event.type == .keyDown else { return false }
-        if let replayed, replayed.code == event.keyCode, replayed.time == event.timestamp {
-            Self.replayed = nil
-            return false
-        }
+        if letsReplayBy(event.keyCode, at: event.timestamp, in: window) { return false }
         guard let tab = browser.active, !Keymap.shared.recording,
               let action = Keymap.shared.action(for: event)?.action,
               leavesFullScreenFirst(action, from: event.window, page: tab.builtPage?.window, immersed: tab.immersed) else { return false }
@@ -2238,7 +2251,7 @@ struct ContentView: View {
                                                timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
                                                context: nil, characters: chars, charactersIgnoringModifiers: bare,
                                                isARepeat: false, keyCode: code) else { return }
-            Self.replayed = (code, again.timestamp)
+            Self.replayed = Replay(code: code, time: again.timestamp, window: window)
             NSApp.postEvent(again, atStart: false)
             // ⌃ let go of while the page was coming back: a tap, which
             // lands on the tab it named rather than leaving the grid up.
