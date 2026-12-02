@@ -122,7 +122,9 @@ final class ExtensionPanel: NSObject, NSPopoverDelegate {
             let waiting = extensions.anchors[Extensions.menuAnchor]?.view?.window == nil || lend()
             extensions.menuOpen = true
             if waiting {
-                land(popover, tries: 12)
+                // A card arriving settles within half a point by 0.27 s
+                // (CardMotion): more frames to wait for one, a cap still.
+                land(popover, tries: lent == nil ? 12 : 30)
             } else {
                 present(popover)
             }
@@ -165,14 +167,22 @@ final class ExtensionPanel: NSObject, NSPopoverDelegate {
     /// itself: the pointer away from it would put it back (Brim.hanging).
     func lending(_ browser: Browser) -> Bool { lent?.browser === browser }
 
+    /// The column lent is drawn where it rests: `shown` turns true as its
+    /// slide starts, and the door's view never moves, so the list hung from
+    /// it then pointed past the card still on its way (#1240).
+    static func arrived(_ column: ColumnView) -> Bool {
+        guard column.shown, let layer = column.layer else { return false }
+        return abs((layer.presentation() ?? layer).sublayerTransform.m41) < 1
+    }
+
     /// Waits a frame at a time, a few at most, for the puzzle to be in the
-    /// window, or the column lent to be out and laid out as a card, then
+    /// window, or the column lent to be drawn in its place as a card, then
     /// shows the list from it, or from the fallback, if it never comes.
     private func land(_ popover: NSPopover, tries: Int) {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.016) { [weak self, weak popover] in
             guard let self, let popover, popover === self.popover else { return }
             let anchor = self.owner.anchors[Extensions.menuAnchor]?.view
-            let out = self.lent.map { $0.column.shown } ?? true
+            let out = self.lent.map { Self.arrived($0.column) } ?? true
             let landed = anchor?.window != nil && out
             if landed || tries <= 0 {
                 self.lent = nil
