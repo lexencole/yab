@@ -50,7 +50,7 @@ final class ExtensionPanel: NSObject, NSPopoverDelegate {
         let link = tab == nil && browser == nil ? LinkWindow.inFront.flatMap { $0.tab.isBlank ? nil : $0 } : nil
         let browser = browser ?? link?.browser
         let tab = tab ?? link?.tab ?? (browser ?? BrowserWindows.shared.activeBrowser ?? Extensions.shared.browser)?.active
-        if isShown {
+        if isShown || landing {
             // The same door again: put away. Another tab's, or the other
             // page asked for: the panel turns to it where it is.
             let same = state.openFor == tab?.id && state.page == page
@@ -71,8 +71,15 @@ final class ExtensionPanel: NSObject, NSPopoverDelegate {
     }
 
     func close() {
-        popover?.performClose(nil)
+        // Still on its way, there is no popover up to close, and none to
+        // say it closed: let go of here, and `land` stops at its next look.
+        if landing { forget() } else { popover?.performClose(nil) }
     }
+
+    /// The list is asked for and waits to be shown (land). As good as open
+    /// to ⌘E: a second press while the column was still coming out found
+    /// nothing shown, and opened another list instead of putting it away.
+    private var landing = false
 
     private func show(in taken: NSPopover?) {
         // One list out at a time: ⌘E puts the downloads' away, as pressing
@@ -100,6 +107,7 @@ final class ExtensionPanel: NSObject, NSPopoverDelegate {
         stopFollowing()
         filter = ""
         lent = nil
+        landing = false
         let extensions = owner
         if let taken {
             taken.appearance = NSApp.effectiveAppearance
@@ -122,6 +130,7 @@ final class ExtensionPanel: NSObject, NSPopoverDelegate {
             let waiting = extensions.anchors[Extensions.menuAnchor]?.view?.window == nil || lend()
             extensions.menuOpen = true
             if waiting {
+                landing = true
                 // A card arriving settles within half a point by 0.27 s
                 // (CardMotion): more frames to wait for one, a cap still.
                 land(popover, tries: lent == nil ? 12 : 30)
@@ -186,6 +195,7 @@ final class ExtensionPanel: NSObject, NSPopoverDelegate {
             let landed = anchor?.window != nil && out
             if landed || tries <= 0 {
                 self.lent = nil
+                self.landing = false
                 self.present(popover)
             } else {
                 self.land(popover, tries: tries - 1)
@@ -246,7 +256,15 @@ final class ExtensionPanel: NSObject, NSPopoverDelegate {
 
     func popoverDidClose(_ notification: Notification) {
         guard (notification.object as? NSPopover) === popover else { return }
+        forget()
+    }
+
+    /// No list any more, closed or never shown. A column lent for it is
+    /// held no longer, and goes back as the pointer's card does.
+    private func forget() {
         popover = nil
+        lent = nil
+        landing = false
         owner.menuOpen = false
         SiteControlsState.shared.openFor = nil
         SiteControlsState.shared.page = .main
